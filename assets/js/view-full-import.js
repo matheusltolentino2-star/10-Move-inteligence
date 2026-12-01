@@ -183,7 +183,9 @@ window.MI = window.MI || {};
       tools:[...inputFile(),U.btn(fase==='salvo'?'Desativar nesta sessão':'Desativar lote e restaurar fontes',{
         disabled:busy(),onClick:function(){F.remove();MI.app.rerender();}})],
       body:[...importStatus(),batch.meta.native ? U.note('info',
-        'Valores calibrados no PostgreSQL. Receita bruta, descontos, CMV, estoque e registros operacionais estão indisponíveis nesta versão.') : null,
+        batch.micros.length ? 'Vendas reconciliadas com o Excel. Domicílios por microterritório, custos, horários cadastrados e operação são simulações.' :
+        (batch.profile==='native-70327' ? 'Valores simulados conferidos com os itens do Excel. ' : 'Valores calibrados no PostgreSQL. ') +
+        'Receita bruta, descontos, CMV, estoque e registros operacionais estão indisponíveis neste lote.') : null,
         U.statline([info('Clientes',MI.fmt.int(s.customers)),info('Municípios',MI.fmt.int(s.cities)),
         info('Lojas',MI.fmt.int(s.stores)),info('Pedidos',MI.fmt.int(s.orders)),info('Itens vendidos',MI.fmt.int(s.units)),
         info('Receita líquida',MI.fmt.money(s.netCents/100))]),
@@ -211,7 +213,7 @@ window.MI = window.MI || {};
     if(!F.active || !F.canImport())return null;
     const st=MI.store,U=MI.ui,el=MI.el;
     if(!st.filters._cidade || Array.from(st.filters._cidade.values).length!==1)return null;
-    if (F.active.meta.native) return U.card({span:'c12',title:'Distritos, bairros e área de influência',
+    if (F.active.meta.native && !F.active.micros.length) return U.card({span:'c12',title:'Distritos, bairros e área de influência',
       body:U.unavailable('O lote informa domicílio no município. A contagem por distrito ou raio requer coordenadas residenciais utilizáveis.')});
     const groups=new Map(), micros=new Map(F.active.micros.map(g=>[g.microterritory_id,g]));
     st.rows.forEach(c=>{

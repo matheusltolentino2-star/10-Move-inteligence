@@ -449,7 +449,7 @@ MI.views = MI.views || {};
         })));
       }
       if (ctx.distritoCartografico) host.appendChild(el('p', { class: 'geo__painel-txt',
-        text: MI.fullData?.active?.meta.native
+        text: MI.fullData?.active?.meta.native && !MI.fullData.active.micros.length
           ? ctx.distritoCartografico + ' é um distrito oficial. A base informa domicílio somente em escala municipal.'
           : ctx.distritoCartografico + ' é um distrito oficial. Os indicadores seguem o recorte da base ativa.' }));
       if (MI.store.has('_bairro')) {

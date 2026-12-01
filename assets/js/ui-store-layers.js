@@ -274,7 +274,12 @@ window.MI = window.MI || {};
     const keys = [];
     const loteNativo=MI.fullData?.active?.meta.native;
     if (pref.unidades && ctx.unidades.some(u => coverage().coordenadas(u))) {
-      if (loteNativo) keys.push(['is-verificada','unidade verificada']);
+      if (MI.fullData?.active?.micros.length && loteNativo) {
+        const plotted=ctx.unidades.filter(u=>coverage().coordenadas(u));
+        if(plotted.some(u=>u.formato==='propria')) keys.push(['is-propria','loja própria']);
+        if(plotted.some(u=>u.formato==='franquia')) keys.push(['is-franquia','franquia']);
+        if(plotted.some(u=>!['propria','franquia'].includes(u.formato))) keys.push(['is-verificada','titularidade não informada']);
+      } else if (loteNativo) keys.push(['is-verificada','unidade verificada']);
       else keys.push(['is-propria', 'loja própria'], ['is-franquia', 'franquia']);
     }
     if (pref.unidades && !municipal(ctx) && ctx.unidades.some(u =>

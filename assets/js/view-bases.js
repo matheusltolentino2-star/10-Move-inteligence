@@ -31,10 +31,15 @@ window.MI = window.MI || {};
     }
 
     if (!bases.carregado) {
-      bases.listar().then(function () { MI.app.rerender(); });
-      host.appendChild(el('div', { class: 'grid' }, U.card({
+      const section = el('div', {}, el('div', { class: 'grid' }, U.card({
         span: 'c12', body: U.empty('Carregando as bases publicadas…')
       })));
+      host.appendChild(section);
+      bases.listar().then(function () {
+        if (!section.isConnected) return;
+        MI.clear(section);
+        UI.render(section, opts);
+      });
       return;
     }
 
@@ -42,10 +47,19 @@ window.MI = window.MI || {};
     const pode = bases.podeEditar();
     const padrao = MI.fullBatchStore?.temPadrao();
 
-    if (padrao) host.appendChild(U.note('info',
+    if (bases.erro) {
+      host.appendChild(U.note('warn', 'Não foi possível consultar as bases publicadas.'));
+      return;
+    }
+
+    if (padrao && !opts.loteAtivo) host.appendChild(U.note('info',
       'A base padrão da Smoov é o lote nacional simulado. As bases publicadas abaixo ficam disponíveis como fontes de reserva.'));
 
-    if (!lista.length) { vazio(host, opts, tipos); return; }
+    if (!lista.length) {
+      if (opts.loteAtivo) host.appendChild(U.note('info', 'Nenhuma base de consumo de reserva publicada.'));
+      else vazio(host, opts, tipos);
+      return;
+    }
 
     host.appendChild(el('div', { class: 'grid' }, U.card({
       span: 'c12',

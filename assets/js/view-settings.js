@@ -215,12 +215,13 @@ MI.views = MI.views || {};
     root.appendChild(el('div', { class: 'grid' }, U.card({
       span: 'c12',
       body: U.table(
-        [{ label: 'Unidade' }, { label: 'Formato' }, { label: 'Município' },
+        [{ label: 'Unidade' }, { label: 'Formato da loja' }, { label: 'Titularidade' }, { label: 'Município' },
         { label: 'Posição' }, { label: 'Raio', num: true }, { label: '' }],
         Un.items.map(function (u) {
           return {
             cells: [
               { v: u.nome },
+              { v: u.formato_analitico || u.formato_comercial || '—' },
               { v: Un.rotuloFormato(u.formato) },
               { v: u.municipio ? u.municipio + (u.uf ? ' · ' + u.uf : '') : '—' },
               { v: Un.rotuloPrecisao(u.precisao), risk: u.precisao === 'ausente' },

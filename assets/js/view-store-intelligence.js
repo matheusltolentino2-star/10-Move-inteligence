@@ -65,6 +65,7 @@ window.MI = window.MI || {};
     const origin = MI.unidades.procedencia(unit);
     const provenance = origin === 'simulada' ? 'Unidade simulada' :
       unit.fonte_cadastro ? 'Unidade verificada' : origin === 'real' ? 'Unidade real' : 'Unidade de procedência indefinida';
+    const referencePoint = unit.precisao_publicada === 'ponto_do_endereco_ou_anfitriao';
     const eligible = coordinates && coverage().elegivel(unit);
     const resident = eligible ? data().residentes(ctx, unit, layers().raio()) : null;
     const isolated = layers().isolamento() === unit;
@@ -72,14 +73,21 @@ window.MI = window.MI || {};
     host.appendChild(heading(provenance + ' · ' + nome));
     stats(host, [
       ['Propriedade', MI.unidades.rotuloFormato(unit.formato)],
-      ['Posição', MI.unidades.rotuloPrecisao(unit.precisao)],
-      unit.formato_comercial ? ['Formato publicado', unit.formato_comercial] : null,
-      unit.formato_analitico && !unit.formato_comercial ? ['Formato analítico estimado',unit.formato_analitico] : null,
+      unit.titularidade_origem ? ['Origem da classificação', unit.titularidade_origem] : null,
+      ['Posição', referencePoint ? 'Endereço ou anfitrião' : MI.unidades.rotuloPrecisao(unit.precisao)],
+      unit.formato_origem ? ['Formato da loja',unit.formato_analitico] :
+        unit.formato_comercial ? ['Formato da loja',unit.formato_comercial] : null,
+      unit.formato_origem ? ['Base do formato',unit.formato_origem] : null,
+      unit.populacao_raio_estimada != null ? [
+        unit.populacao_raio_metodo.startsWith('Proxy') ? 'Estimativa pela densidade municipal' :
+          'População estimada em ' + decimal(unit.raio_populacao_m / 1000) + ' km',
+        integer(unit.populacao_raio_estimada) + ' residentes'
+      ] : null,
       unit.operational_status || unit.status_operacional ? ['Status', unit.operational_status || unit.status_operacional] : null,
       unit.municipio ? ['Município', [unit.municipio, unit.uf].filter(Boolean).join(' · ')] : null,
       unit.bairro ? ['Bairro', unit.bairro] : null,
-      unit.opening_hour != null && unit.closing_hour != null ?
-        ['Horário cadastrado', hour(unit.opening_hour) + '–' + hour(unit.closing_hour)] : null,
+      unit.opening_hour != null && unit.opening_hour !== '' && unit.closing_hour != null && unit.closing_hour !== '' ?
+        [unit.parametros_operacionais_origem ? 'Horário simulado' : 'Horário cadastrado', hour(unit.opening_hour) + '–' + hour(unit.closing_hour)] : null,
       unit.production_capacity_items_hour != null && unit.production_capacity_items_hour !== '' ?
         ['Capacidade de produção', integer(unit.production_capacity_items_hour) + ' itens/h'] : null,
       unit.service_capacity_orders_hour != null && unit.service_capacity_orders_hour !== '' ?
@@ -91,9 +99,21 @@ window.MI = window.MI || {};
         resident && (resident.comparaveis == null || data().visivel(resident.comparaveis - resident.total))
           ? count(resident.total) : resident ? 'Suprimido' : 'Indisponível'] : null
     ]);
+    if (unit.parametros_operacionais_origem) host.appendChild(copy('Capacidade e horário fazem parte do cenário simulado.'));
+    if (unit.titularidade_evidencia) host.appendChild(copy(unit.titularidade_evidencia));
+    if (unit.titularidade_fonte) host.appendChild(el('a',{href:unit.titularidade_fonte,target:'_blank',rel:'noopener noreferrer'},'Fonte da classificação'));
+    if (unit.formato_evidencia) host.appendChild(copy(unit.formato_evidencia));
+    if (unit.formato_fonte && unit.formato_fonte!==unit.fonte_cadastro)
+      host.appendChild(el('a',{href:unit.formato_fonte,target:'_blank',rel:'noopener noreferrer'},'Fonte do formato ou endereço'));
     if (unit.fonte_cadastro) host.appendChild(el('a',{href:unit.fonte_cadastro,target:'_blank',rel:'noopener noreferrer'},'Fonte do cadastro'));
     if (unit.endereco || unit.cep) host.appendChild(copy([unit.endereco, unit.cep && 'CEP ' + unit.cep].filter(Boolean).join(' · ')));
-    if (!coordinates) host.appendChild(copy('Coordenadas da loja pendentes. A posição exata pode ser informada no cadastro de unidades.'));
+    if (referencePoint) {
+      host.appendChild(copy('A localização disponível é aproximada. O raio depende da posição exata da loja.'));
+      if (unit.fonte_coordenada) host.appendChild(el('a',{href:unit.fonte_coordenada,target:'_blank',rel:'noopener noreferrer'},
+        'Abrir referência de localização'));
+    } else if (!coordinates) {
+      host.appendChild(copy('Coordenadas da loja pendentes. A posição exata pode ser informada no cadastro de unidades.'));
+    }
     if (unit.delivery_available === false) host.appendChild(copy('Delivery indisponível no cadastro da unidade.'));
     if (eligible) {
       host.appendChild(action(isolated ? 'Exibir todos os raios' : 'Isolar cobertura', () => {
@@ -105,8 +125,14 @@ window.MI = window.MI || {};
         MI.geoMap.atualizarLojas();
       }));
       host.appendChild(copy(MI.fullData?.active?.meta.native
-        ? 'Raio geográfico do cenário. Coordenadas residenciais, operação de delivery e destinos de entrega estão indisponíveis.'
+        ? (MI.fullData.active.micros.length ? 'Raio em linha reta. Clientes no raio calculados com referências territoriais sintéticas.' :
+          'Raio geográfico do cenário. Coordenadas residenciais, operação de delivery e destinos de entrega estão indisponíveis.')
         : 'Residentes no raio são estimados pela localização no recorte. Compradores são identificados pelas vendas da unidade.'));
+    }
+    const lote=MI.fullData?.active, overall=lote?.meta.native && lote.micros.length ? lote.stats.byStore[unit.id] : null;
+    if (overall && data().valores()) {
+      host.appendChild(heading('Vendas da loja · período completo do lote'));
+      stats(host,[['Pedidos',integer(overall.orders)],['Receita líquida simulada',money(overall.netCents/100)]]);
     }
     host.appendChild(heading('Compras na unidade · recorte ativo'));
     sales(host, data().vendas({ unit }));

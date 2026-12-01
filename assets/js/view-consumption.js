@@ -36,8 +36,9 @@ MI.views = MI.views || {};
         Object.assign(S,{lote:loteId,loja:'',canal:'',hora:'',periodo:'mes'});
       }
       const filtered = T.filtered();
+      const storeId = S.loja==='sem-vinculo' ? '' : S.loja;
       const items = S.loja || S.canal || S.hora ? filtered.filter(i =>
-        (!S.loja || i._unidadeId===S.loja) && (!S.canal || i._canal===S.canal) &&
+        (!S.loja || i._unidadeId===storeId) && (!S.canal || i._canal===S.canal) &&
         (!S.hora || i._hora===Number(S.hora))) : filtered;
       const todos = T.items;
       const l = T.link;
@@ -49,7 +50,9 @@ MI.views = MI.views || {};
         }
         const stores=lote.units.map(unit=>[unit.id,repeated.has(unit.nome)
           ? unit.nome+' · '+(unit.endereco || unit.municipio || unit.id) : unit.nome]);
-        const controls=[salesSelect('loja','Unidade das vendas','Todas as lojas',stores)];
+        const unlinked = lote.stats.unlinked?.orders;
+        if (unlinked) stores.push(['sem-vinculo','Compras sem loja vinculada']);
+        const controls=[salesSelect('loja','Unidade das vendas',unlinked ? 'Todas as compras' : 'Todas as lojas',stores)];
         if (lote.meta.native) {
           const channels=Object.keys(lote.stats.byChannel).map(name=>[name,name]);
           const hours=Array.from({length:24},(_,hour)=>[String(hour),MI.fmt.hour(hour)]);
@@ -58,6 +61,8 @@ MI.views = MI.views || {};
         }
         root.appendChild(U.section('Vendas por unidade',lote.meta.native
           ? 'Loja da venda, canal comercial e hora local por pedido' : 'Lote nacional simulado',controls));
+        if (unlinked && !S.loja) root.appendChild(U.note('info',
+          'O total inclui compras sem loja vinculada. Use o filtro de unidade para consultá-las.'));
       }
 
       /* ---------- avisos de origem ---------- */
@@ -483,8 +488,10 @@ MI.views = MI.views || {};
          distante: quem percebe que importou a planilha errada está olhando
          justamente para os números errados. */
       if (MI.basesUI && MI.bases && MI.bases.disponivel()) {
-        root.appendChild(U.section('Base de consumo', 'Ative, desative, renomeie ou exclua as bases publicadas'));
+        root.appendChild(U.section('Base de consumo', lote
+          ? 'Lote ativo: ' + lote.file.name : 'Ative, desative, renomeie ou exclua as bases publicadas'));
         MI.basesUI.render(root, {
+          loteAtivo: !!lote,
           tipos: ['transacoes'],
           titulo: 'Bases de consumo',
           aoImportar: function () { MI.views.settings.abrirAba('dados', 'transacoes'); MI.app.go('settings'); }

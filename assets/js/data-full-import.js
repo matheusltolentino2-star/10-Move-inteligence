@@ -109,8 +109,8 @@ window.MI = window.MI || {};
       get _valorUnit() { return unitPrice[this.index]/100; }
       get _valor() { return amount[this.index]/100; }
       get _canal() { return channelList[channels[order[this.index]]]; }
-      get _unidade() { return shopList[stores[order[this.index]]].name; }
-      get _unidadeId() { return shopList[stores[order[this.index]]].store_id; }
+      get _unidade() { return shopList[stores[order[this.index]]]?.name || ''; }
+      get _unidadeId() { return shopList[stores[order[this.index]]]?.store_id || ''; }
     }
     function linkedProperties(keys, linkAt) {
       for(const key of keys) Object.defineProperty(Item.prototype,key,{
@@ -149,10 +149,11 @@ window.MI = window.MI || {};
       declared.add(sheet);
       total += rows;
     }
-    const native = info.get('formato') === MI.fullNativeProfile.format;
+    const nativeTables = MI.fullNativeProfile.tablesFor(info.get('formato'));
+    const native = !!nativeTables;
     const legacy = info.get('formato') === 'smoov-full-v1' && /^SMOOV-SIM-\d+-(full|qa)$/.test(info.get('lote'));
     assert(info.get('natureza') === 'SIMULADO' && (native || legacy), 'O arquivo não é um lote sintético compatível.');
-    const tables = native ? MI.fullNativeProfile.tables : TABLES;
+    const tables = nativeTables || TABLES;
     const keys = Object.keys(tables);
     assert(declared.size === book.names.length && manifest.size === keys.length && keys.every(key=>manifest.has(key)),
       'Há abas ausentes ou não declaradas.');

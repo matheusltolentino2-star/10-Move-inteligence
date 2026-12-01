@@ -37,7 +37,7 @@ window.MI = window.MI || {};
   const FORMATOS = {
     propria: 'Loja própria',
     franquia: 'Franquia',
-    nao_informado: 'Formato não informado'
+    nao_informado: 'Titularidade não informada'
   };
   const PRECISOES = {
     exata: 'Coordenada informada',
