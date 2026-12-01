@@ -3,7 +3,7 @@ window.MI = window.MI || {};
 
 (function (MI) {
   'use strict';
-  const el = MI.el, U = MI.ui, st = MI.store;
+  const el = MI.el, U = MI.ui, st = MI.store, native = MI.smoovNative;
 
   /* Como o papel vindo do servidor aparece para quem está na sessão. */
   const PAPEL_ROTULO = {
@@ -116,8 +116,8 @@ window.MI = window.MI || {};
         step(0.28, 'Procurando a base publicada na plataforma…');
         app.prepararBase(function (p, t) { step(0.3 + p * 0.45, t); })
           .then(function () {
-            step(0.88, 'Carregando o catálogo de produtos…');
-            return MI.catalog.load()
+            step(0.88, 'Carregando a fonte de dados…');
+            return (native.enabled() ? Promise.resolve() : MI.catalog.load())
               .catch(function (e) { console.error('Catálogo não carregou:', e); })
               .then(function () {
                 step(0.95, 'Montando painéis…');
@@ -178,7 +178,7 @@ window.MI = window.MI || {};
             MI.toast('Falha ao preparar a base: ' + (e.message || e), 'error');
           })
           .then(function () {
-            return MI.catalog.load().catch(function (e) { console.error('Catálogo não carregou:', e); });
+            if (!native.enabled()) return MI.catalog.load().catch(function (e) { console.error('Catálogo não carregou:', e); });
           })
           .then(function () {
             app.mount();
@@ -264,6 +264,7 @@ window.MI = window.MI || {};
       clearTimeout(app.tAviso); clearTimeout(app.tCorte);
       MI.storage.del('ultimaAtividade');
       try {
+        native.reset();
         MI.fullBatchStore?.cancelar();
         MI.fullData?.remove();
         MI.tx.clear();
@@ -298,6 +299,10 @@ window.MI = window.MI || {};
        no carregamento da página quanto logo depois do login. Duas cópias
        disso foi exatamente o que fez a base publicada aparecer só no F5. */
     prepararBase: function (onProgress) {
+      if (native.enabled()) {
+        onProgress?.(0.5,'Conectando à base relacional da Smoov…');
+        return native.load();
+      }
       const legada = app.carregarBaseAtiva(onProgress)
         .catch(function (e) {
           console.error('Base publicada não carregou:', e);
@@ -350,6 +355,7 @@ window.MI = window.MI || {};
     },
 
     carregarFontesDaSessao: async function () {
+      if (native.enabled()) return;
       const lotes = MI.fullBatchStore, chave = lotes?.chaveSessao();
       await app.carregarTransacoes();
       if (chave && chave === lotes.chaveSessao()) await lotes.reabrir();
@@ -408,6 +414,8 @@ window.MI = window.MI || {};
 
     /* ---------------- Montagem ---------------- */
     mount: function () {
+      if (app.mounted) { app.rerender(); return; }
+      app.mounted = true;
       app.renderNav();
       app.bindShell();
 
@@ -423,7 +431,13 @@ window.MI = window.MI || {};
       st.on('dataset', function () { app.renderFilterBar(); app.renderNav(); app.closePanel(); });
       st.on('perspective', function () { app.renderNav(); app.renderView(); });
       st.on('privacy', function () { app.renderView(); });
-      st.on('approvals', function () { app.renderNav(); });
+      st.on('approvals', function () {
+        app.renderNav();
+        if (native.enabled() && MI.auth.role === 'tenmove_team') {
+          app.renderFilterBar();
+          app.renderView();
+        }
+      });
 
       /* troca de tema do sistema redesenha os gráficos com as novas cores */
       try {
@@ -435,7 +449,7 @@ window.MI = window.MI || {};
 
       window.addEventListener('hashchange', function () {
         const h = (location.hash || '').replace('#', '');
-        if (VALID[h] && h !== app.current) { app.current = h; app.renderNav(); app.renderView(); }
+        if (VALID[h] && h !== app.current) { native.page = 1; app.current = h; app.renderNav(); app.renderView(); }
       });
 
       app.renderFilterBar();
@@ -443,6 +457,8 @@ window.MI = window.MI || {};
     },
 
     bindShell: function () {
+      if (app.shellBound) return;
+      app.shellBound = true;
       MI.$('#burger').addEventListener('click', function () {
         MI.$('#sidebar').classList.toggle('is-open');
         MI.$('#backdrop').classList.toggle('is-open');
@@ -461,11 +477,16 @@ window.MI = window.MI || {};
       });
       MI.$('#panel-close').addEventListener('click', function () { app.closePanel(); });
       MI.$('#panel-clear').addEventListener('click', function () {
-        st.clearFilters();
+        if (native.enabled()) native.clearFilters();
+        else st.clearFilters();
         app.buildPanel();
         MI.toast('Filtros removidos.', 'ok');
       });
-      MI.$('#panel-done').addEventListener('click', function () { app.closePanel(); });
+      MI.$('#panel-done').addEventListener('click', function () {
+        const form = native.enabled() && MI.$('#smoov-native-filters');
+        if (form) form.requestSubmit();
+        else app.closePanel();
+      });
       document.addEventListener('keydown', function (e) {
         if (e.key === 'Escape') { app.closePanel(); MI.$('#sidebar').classList.remove('is-open'); }
       });
@@ -489,6 +510,7 @@ window.MI = window.MI || {};
     /* ---------------- Navegação ---------------- */
     go: function (id) {
       if (!VALID[id]) return;
+      if (app.current !== id) native.page = 1;
       app.current = id;
       try { location.hash = id; } catch (e) { }
       MI.$('#sidebar').classList.remove('is-open');
@@ -530,8 +552,8 @@ window.MI = window.MI || {};
             el('span', { html: MI.icon(i.icon, 18) }),
             el('span', { text: i.label }),
             i.id === 'segmentation' && nFilters ? el('span', { class: 'nav__badge', text: String(nFilters) }) : null,
-            i.id === 'catalog' ? el('span', { class: 'nav__badge', text: MI.fmt.int(MI.catalog.items.length) }) : null,
-            i.id === 'consumption' && MI.tx.has() ? el('span', { class: 'nav__badge', text: MI.fmt.compact(MI.tx.link.itens) }) : null,
+            i.id === 'catalog' && !native.enabled() ? el('span', { class: 'nav__badge', text: MI.fmt.int(MI.catalog.items.length) }) : null,
+            i.id === 'consumption' && !native.enabled() && MI.tx.has() ? el('span', { class: 'nav__badge', text: MI.fmt.compact(MI.tx.link.itens) }) : null,
             i.id === 'settings' && !st.isTenMove() ? el('span', { class: 'nav__badge', text: MI.privacy.approvedCount() + '/' + MI.privacy.INDICATORS.length }) : null
           ]));
         });
@@ -555,7 +577,9 @@ window.MI = window.MI || {};
         }
       }
 
-      MI.$('#persp-note').textContent = st.isTenMove()
+      MI.$('#persp-note').textContent = native.enabled() && !st.isTenMove()
+        ? 'Indicadores consultados no banco de dados.'
+        : st.isTenMove()
         ? MI.privacy.approvedCount() + ' de ' + MI.privacy.INDICATORS.length + ' indicadores liberados pela Smoov.'
         : st.isTech()
           ? 'Sem acesso a registros individuais. Supressão sempre ativa.'
@@ -573,7 +597,9 @@ window.MI = window.MI || {};
         btnTema.setAttribute('aria-label', escuro ? 'Mudar para o tema claro' : 'Mudar para o tema escuro');
       }
 
-      MI.$('#sidebar-demo').textContent = ds && ds.source === 'demo'
+      MI.$('#sidebar-demo').textContent = native.enabled()
+        ? 'Clientes e transações sintéticos, calibrados com indicadores fornecidos.'
+        : ds && ds.source === 'demo'
         ? 'Dados demonstrativos sintéticos. Importe a planilha da Smoov para analisar a base real.'
         : 'Base importada. Processamento local, nenhum envio externo.';
     },
@@ -581,6 +607,13 @@ window.MI = window.MI || {};
     renderFonteMeta: function () {
       const label = MI.$('#ds-meta'), ds = st.dataset;
       if (!label || app.encerrando || MI.$('#app')?.classList.contains('is-locked')) return;
+      if (native.enabled()) {
+        const data = native.metadata;
+        MI.$('#ds-name').textContent = 'Base sintética SMOOV.CO';
+        label.textContent = data ? [data.version, data.customers != null ? MI.fmt.int(data.customers) + ' clientes únicos' : '']
+          .filter(Boolean).join(' · ') : 'Conexão ao PostgreSQL';
+        return;
+      }
       const lotes = MI.fullBatchStore, status = lotes?.estado;
       MI.$('#ds-name').textContent = lotes?.padraoPendente ? 'Base padrão da Smoov' : ds ? ds.name : '—';
       if (['aguardando-padrao','reabrindo','salvando'].includes(status?.fase)) {
@@ -600,7 +633,9 @@ window.MI = window.MI || {};
       MI.$('#title').textContent = v ? v.title : '';
       MI.$('#subtitle').textContent = v ? v.subtitle : '';
       document.title = (v ? v.title + ' · ' : '') + '10 Move Intelligence';
+      const token = ++app._renderToken;
       if (!v) { host.appendChild(U.empty('Seção não encontrada')); return; }
+      if (native.enabled()) { native.render(host,app.current); return; }
 
       /* Em bases grandes o cálculo leva alguns instantes: mostra um esqueleto
          antes de travar a thread, para a navegação não parecer congelada. */
@@ -613,7 +648,6 @@ window.MI = window.MI || {};
           el('div', { class: 'card c8 skeleton', style: 'height:280px;border:0' }),
           el('div', { class: 'card c4 skeleton', style: 'height:280px;border:0' })
         ]));
-        const token = ++app._renderToken;
         setTimeout(function () {
           if (token !== app._renderToken) return;
           MI.clear(host);
@@ -665,6 +699,7 @@ window.MI = window.MI || {};
     /* ---------------- Barra de filtros ---------------- */
     renderFilterBar: function () {
       const host = MI.clear(MI.$('#filterbar'));
+      if (native.enabled()) return native.renderFilterBar(host);
       const chips = app.filterChips();
       host.appendChild(el('span', { class: 'filterbar__label', text: 'Recorte' }));
       if (!chips.length) {
@@ -757,6 +792,7 @@ window.MI = window.MI || {};
 
     buildPanel: function (focusId) {
       const host = MI.clear(MI.$('#panel-body'));
+      if (native.enabled()) return native.renderFilters(host);
       const fields = st.filterFields();
       if (!fields.length) {
         host.appendChild(U.empty('Nenhuma dimensão filtrável', 'A base ativa não tem colunas reconhecidas como dimensão ou medida.'));

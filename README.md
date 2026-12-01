@@ -2,9 +2,9 @@
 
 Plataforma de inteligência de dados para a parceria **10 Move × Smoov**.
 
-Um representante autorizado da Smoov importa a planilha de clientes, analisa a base
-em dashboards profissionais e libera para a 10 Move **apenas indicadores agregados
-e aprovados**. A base bruta nunca sai do navegador.
+Após o acesso à organização Smoov, a aplicação consulta automaticamente a base sintética versionada no PostgreSQL e exibe os agregados autorizados. O fluxo da Smoov usa a base nativa desde o primeiro acesso.
+
+[Operação, calibração e recuperação](supabase/native/README.md).
 
 ---
 

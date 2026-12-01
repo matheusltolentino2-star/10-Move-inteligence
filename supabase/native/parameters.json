@@ -1,0 +1,86 @@
+{
+  "version": "smoov-2026.11-v1",
+  "seed": 701691,
+  "start": "2025-12-01",
+  "end": "2026-11-29",
+  "customers": 70000,
+  "orders": 382644,
+  "stores": 169,
+  "revenue_cents": 1621035275,
+  "reference_ticket_cents": 4260,
+  "smoothie_share": 0.9,
+  "age_bands": [
+    {
+      "label": "<18",
+      "min": 14,
+      "max": 17,
+      "count": 910
+    },
+    {
+      "label": "18–24",
+      "min": 18,
+      "max": 24,
+      "count": 7350
+    },
+    {
+      "label": "25–34",
+      "min": 25,
+      "max": 34,
+      "count": 24500
+    },
+    {
+      "label": "35–44",
+      "min": 35,
+      "max": 44,
+      "count": 21140
+    },
+    {
+      "label": "45–54",
+      "min": 45,
+      "max": 54,
+      "count": 9100
+    },
+    {
+      "label": "55–64",
+      "min": 55,
+      "max": 64,
+      "count": 2310
+    },
+    {
+      "label": "65+",
+      "min": 65,
+      "max": 82,
+      "count": 4690
+    }
+  ],
+  "models": {
+    "Quiosque": 9,
+    "Loja de Rua": 40,
+    "Container": 52,
+    "Store in Store": 4,
+    "Quiosque em Shopping": 18,
+    "Quiosque Dentro de Loja": 2,
+    "Loja em Shopping": 4,
+    "Operação Interna": 2,
+    "Quiosque Academia/Studio": 32,
+    "Não informado": 6
+  },
+  "store_weights": {
+    "Faria Lima": 172,
+    "Shopping Vila Olímpia": 112,
+    "Itaim Bibi": 112,
+    "Jardins": 96,
+    "Parque Ibirapuera": 94,
+    "Shopping Cidade Jardim": 85,
+    "Vogue Square": 79,
+    "Shopping Leblon": 74
+  },
+  "assumptions": {
+    "revenue": "A receita total e o número de compras foram preservados. O ticket derivado fica próximo à referência comercial atualizada.",
+    "time": "Janela analítica simulada com hora local da unidade. Datas de abertura não foram consideradas.",
+    "store_weights": "Pesos estimados para variação plausível. Participações e rankings originais por loja não puderam ser lidos.",
+    "product_weights": "Pesos estimados com afinidade por categoria. Ranking original de produtos não pôde ser lido.",
+    "age_spend": "Gasto por idade é derivado dos itens. Preços-base sintéticos de 35–54 anos têm ajuste moderado de 3 pontos percentuais; os percentuais observados de gasto por idade não puderam ser lidos.",
+    "geography": "UF e cidade das lojas do localizador foram confrontadas com endereços. O município do cliente é inferido pela sua loja habitual. Unidades sintéticas sem geografia ficam em categoria própria."
+  }
+}

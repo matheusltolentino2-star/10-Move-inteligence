@@ -1,0 +1,93 @@
+{
+  "supplied": {
+    "classification": "referencia_fornecida",
+    "name": "Diretriz de substituição da base SMOOV.CO",
+    "fields": [
+      "orders",
+      "revenue_cents",
+      "reference_ticket_cents",
+      "smoothie_share",
+      "models",
+      "customers"
+    ]
+  },
+  "demographics": {
+    "classification": "referencia_fornecida",
+    "name": "Cotas aproximadas recuperadas do briefing anterior",
+    "file": "smoov_demo/config/simulation_assumptions.json",
+    "fields": [
+      "age_bands"
+    ]
+  },
+  "locator": {
+    "classification": "real_verificada",
+    "url": "https://smoovco.com/nossas-lojas/",
+    "date": "2026-11-30",
+    "fields": [
+      "name",
+      "address",
+      "listed_uf",
+      "listed_coordinates",
+      "site_model"
+    ],
+    "description": "Identidade pública das lojas no diretório. Titularidade, geografia conflitante ou complementada e situação de funcionamento exigem fonte própria."
+  },
+  "supplemental": {
+    "classification": "real_verificada",
+    "url": "https://smoovco.com/en/our-stores/",
+    "date": "2026-11-30",
+    "description": "Identidades de lojas que aparecem somente na versão complementar em inglês."
+  },
+  "catalog": {
+    "classification": "real_verificada",
+    "url": "https://smoovco.com/produtos/",
+    "description": "Nomes e categorias comerciais das entradas confirmadas."
+  },
+  "sizes": {
+    "classification": "real_verificada",
+    "url": "https://smoovco.com/perguntas-frequentes/",
+    "description": "Tamanhos e adicionais de catálogo."
+  },
+  "other_flavors": {
+    "classification": "real_verificada",
+    "url": "https://linktr.ee/smoovco",
+    "description": "Edições de sabores publicadas pela marca. Tamanhos analíticos estimados na falta de indicação."
+  },
+  "estimation": {
+    "classification": "estimada",
+    "fields": [
+      "sales_weight",
+      "analytical_model_sem_evidencia",
+      "list_price_cents",
+      "store_city_quando_inferida",
+      "ownership_quando_ausente",
+      "categorias_analiticas",
+      "precos"
+    ],
+    "description": "Pesos de demanda e preços para calibração. Formato analítico é imputado onde falta formato publicado."
+  },
+  "synthesis": {
+    "classification": "sintetica",
+    "fields": [
+      "customers",
+      "orders",
+      "order_items",
+      "unidentified_store_slots",
+      "calendar"
+    ],
+    "description": "Identificadores e comportamentos simulados. As posições sem fonte correspondem a lojas sintéticas."
+  },
+  "derived": {
+    "classification": "derivada",
+    "fields": [
+      "ticket",
+      "rankings",
+      "customer_consumption",
+      "revenue_share",
+      "summary",
+      "frequencia",
+      "receita_agregada"
+    ],
+    "description": "Medições derivadas dos registros sintéticos."
+  }
+}
