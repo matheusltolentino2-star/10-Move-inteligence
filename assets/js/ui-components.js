@@ -76,19 +76,19 @@ window.MI = window.MI || {};
   U.bars = function (entries, o) {
     o = o || {};
     if (!entries || !entries.length) return U.empty('Sem dados para exibir', 'Nenhum registro atende aos filtros atuais.');
-    const max = o.max != null ? o.max : Math.max.apply(null, entries.map(function (e) { return e.value; }));
     const total = o.total != null ? o.total : (entries.total || MI.sum(entries, function (e) { return e.value; }));
     return el('div', { class: 'bars' + (o.compact ? ' bars--compact' : '') }, entries.map(function (e, i) {
-      const w = max ? Math.max(1.5, (e.value / max) * 100) : 0;
+      const share = total > 0 ? e.value / total : 0;
+      const width = Math.min(100, Math.max(0, share * 100));
       const color = e.suppressed ? null : (o.color || MI.charts.palette(entries.length)[o.monochrome ? 0 : i]);
       return el('div', { class: 'bar' + (e.suppressed ? ' is-suppressed' : '') }, [
         el('span', { class: 'bar__label', title: String(e.label) }, String(e.label)),
         el('span', { class: 'bar__track' }, el('span', {
-          class: 'bar__fill', style: 'width:' + w + '%' + (color ? ';background:' + color : '')
+          class: 'bar__fill', style: 'width:' + width + '%' + (color ? ';background:' + color : '')
         })),
         el('span', { class: 'bar__val' }, [
           el('b', { text: o.fmt ? o.fmt(e.value) : MI.fmt.int(e.value) }),
-          total ? ' · ' + MI.fmt.pct(e.value / total, 1) : ''
+          total > 0 ? ' · ' + MI.fmt.pct(share, 1) : ''
         ])
       ]);
     }));

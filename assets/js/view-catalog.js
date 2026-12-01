@@ -821,7 +821,7 @@ MI.views = MI.views || {};
       U.card({
         span: 'c6', title: 'Preenchimento por campo',
         body: U.bars(comp.map(function (c) { return { label: c.campo, value: c.preenchidos }; }),
-          { total: C.items.length, monochrome: true, max: C.items.length })
+          { total: C.items.length, monochrome: true })
       }),
       U.card({
         span: 'c6', title: 'O que cada campo libera',

@@ -390,7 +390,8 @@ body::before {
 }
 .bar__label { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bar__track { height: 9px; border-radius: 99px; background: var(--surface-3); overflow: hidden; }
-.bar__fill { height: 100%; border-radius: 99px; background: var(--c1); transition: width .4s ease; }
+.bar__fill { display: block; height: 100%; border-radius: 99px; background: var(--c1); transition: width .4s ease; }
+:root[data-theme="dark"] .bar:not(.is-suppressed) .bar__fill { filter: brightness(1.6); }
 .bar__val { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12px; min-width: 76px; text-align: right; }
 .bar__val b { color: var(--text); font-weight: 600; }
 .bar.is-suppressed .bar__fill { background: repeating-linear-gradient(45deg, var(--border-strong), var(--border-strong) 4px, var(--surface-3) 4px, var(--surface-3) 8px); }
