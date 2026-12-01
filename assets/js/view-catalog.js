@@ -63,11 +63,11 @@ MI.views = MI.views || {};
         el('span', { html: MI.icon('grid', 22) }),
         el('span', { text: 'sem imagem' })
       ]);
-    return el('article', { class: 'pcard' + (p.disponivel ? '' : ' pcard--off') }, [
+    return el('article', { class: 'pcard' + (p.disponivel || p.disponivel===null ? '' : ' pcard--off') }, [
       el('div', { class: 'pcard__img' + (p.imagem ? '' : ' pcard__img--vazia') }, [
         img,
         el('div', { class: 'pcard__tagline' }, [
-          !p.disponivel ? el('span', { class: 'badge badge--crit', text: 'indisponível' }) : null,
+          !p.disponivel && p.disponivel!==null ? el('span', { class: 'badge badge--crit', text: 'indisponível' }) : null,
           tags.slice(0, 1).map(function (t) { return el('span', { class: 'badge badge--ok', text: t }); })
         ])
       ]),
@@ -322,6 +322,9 @@ MI.views = MI.views || {};
     icon: 'grid',
 
     render: function (root) {
+      if (MI.fullData?.active?.meta.native) root.appendChild(U.note('info',
+        'Preços de lista estimados para o cenário. Os valores de venda vêm dos itens. Estoque por loja indisponível.'));
+
       /* aviso de origem do catálogo */
       if (C.isOficial && C.isOficial()) {
         root.appendChild(el('div', { style: 'margin-bottom:14px' }, U.note('ok', [
@@ -376,6 +379,8 @@ MI.views = MI.views || {};
 
   /* ---------------- Aba: catálogo ---------------- */
   function renderCatalogo(root) {
+    const estoqueConhecido=C.items.some(p=>p.disponivel!==null);
+    if (!estoqueConhecido) S.disponivel=null;
     const lista = C.filtrar(filtros());
     const cats = C.categorias();
     const tags = C.tagsDisponiveis();
@@ -477,7 +482,7 @@ MI.views = MI.views || {};
           ]),
           el('div', {}, [
             el('div', { class: 'field__label', style: 'margin-bottom:6px', text: 'Disponibilidade' }),
-            el('div', { style: 'display:flex;gap:6px' }, [
+            !estoqueConhecido ? el('p',{class:'field__hint',text:'Sem informação de estoque no lote ativo.'}) : el('div', { style: 'display:flex;gap:6px' }, [
               chip('Todos', S.disponivel === null, function () { S.disponivel = null; MI.app.rerender(); }),
               chip('Disponíveis', S.disponivel === true, function () { S.disponivel = true; MI.app.rerender(); }),
               chip('Indisponíveis', S.disponivel === false, function () { S.disponivel = false; MI.app.rerender(); })
@@ -531,7 +536,7 @@ MI.views = MI.views || {};
           { v: p.sku || '—' },
           { v: p.ingredientes || '—', title: p.ingredientes },
           { v: p.alergenicos || '—' },
-          { v: el('span', { class: 'badge badge--' + (p.disponivel ? 'ok' : 'crit'), text: p.disponivel ? 'sim' : 'não' }) }
+          { v: p.disponivel===null ? 'Sem informação' : el('span', { class: 'badge badge--' + (p.disponivel ? 'ok' : 'crit'), text: p.disponivel ? 'sim' : 'não' }) }
         ];
         if (podeEditar()) {
           cells.push({
@@ -792,7 +797,7 @@ MI.views = MI.views || {};
     const comp = C.completude();
     const cats = MI.mapToSorted(MI.countBy(C.items, 'categoria'));
     const precos = C.items.map(function (p) { return p.preco; }).filter(function (v) { return v != null && !isNaN(v); });
-    const indisponiveis = C.items.filter(function (p) { return !p.disponivel; });
+    const indisponiveis = C.items.filter(function (p) { return p.disponivel!==null && !p.disponivel; });
 
     /* SKUs duplicados */
     const skuMap = new Map();

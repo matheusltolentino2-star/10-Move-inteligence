@@ -209,9 +209,12 @@ window.MI = window.MI || {};
         const workbook = await zip(file);
         const meta = await string(workbook.content('xl/workbook.xml'));
         const names = new Set(Array.from(meta.matchAll(/<sheet\s[^>]+>/g), m => attributes(m[0]).name));
-        return ['metadados', 'clientes', 'catalogo', 'geografia', 'operacao', 'matriz_integracao', 'gabarito_cenarios']
-          .every(name => names.has(name)) &&
-          ['pedidos', 'itens'].every(name => names.has(name) || names.has(name + '_01'));
+        const common = ['metadados','clientes','catalogo','geografia','lojas'];
+        const legacy = ['operacao','matriz_integracao','gabarito_cenarios'];
+        const native = ['fontes_e_proveniencia'];
+        return common.every(name=>names.has(name)) &&
+          (legacy.every(name=>names.has(name)) || native.every(name=>names.has(name))) &&
+          ['pedidos','itens'].every(name=>names.has(name) || names.has(name+'_01'));
       } catch (_) {
         return false;
       }

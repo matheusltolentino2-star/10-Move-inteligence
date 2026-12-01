@@ -397,7 +397,7 @@ window.MI = window.MI || {};
         if (f.precoMin != null && (p.preco == null || p.preco < f.precoMin)) return false;
         if (f.precoMax != null && (p.preco == null || p.preco > f.precoMax)) return false;
         if (f.disponivel === true && !p.disponivel) return false;
-        if (f.disponivel === false && p.disponivel) return false;
+        if (f.disponivel === false && (p.disponivel || p.disponivel===null)) return false;
         if (busca) {
           const alvo = MI.slug([p.nome, p.categoria, p.subcategoria, p.descricao, p.ingredientes, p.sku, p.tags].join(' '));
           if (alvo.indexOf(busca) < 0) return false;

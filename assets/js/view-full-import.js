@@ -4,12 +4,12 @@ window.MI = window.MI || {};
 (function (MI) {
   'use strict';
   const F=MI.fullData;
-  const state={message:'',error:'',fraction:0,table:'financeiro',skip:0,store:'',request:0};
+  const state={message:'',error:'',fraction:0,table:'financeiro',skip:0,store:'',request:0,importToken:0,pending:null};
   const LABEL={clientes:'Clientes',catalogo:'Catálogo',lojas:'Lojas',pedidos:'Pedidos',itens:'Itens de consumo',
     geografia:'Geografia',microterritorios:'Microterritórios',contexto_social:'Contexto socioeconômico',
     mobilidade:'Mobilidade',operacao:'Operação diária',financeiro:'Financeiro mensal',custos:'Custos diários',
     disponibilidade:'Disponibilidade',campanhas:'Campanhas',exposicoes:'Participantes de campanha',pesquisas:'Pesquisas de consumo',
-    recorrencia:'Recorrência por loja',matriz_integracao:'Matriz de integração',dicionario:'Dicionário de dados'};
+    recorrencia:'Recorrência por loja',fontes_e_proveniencia:'Fontes e procedência',matriz_integracao:'Matriz de integração',dicionario:'Dicionário de dados'};
   const STORE_TABLES=new Set(['lojas','pedidos','operacao','financeiro','custos','disponibilidade','recorrencia']);
   const FIELDS={
     financeiro:['store_id','month','completed_transactions','net_revenue_brl','cogs_brl','operating_result_brl','marketing_investment_brl'],
@@ -30,39 +30,71 @@ window.MI = window.MI || {};
     if(typeof x==='boolean') return x ? 'Sim' : 'Não';
     return String(x);
   }
+  const busy = () => F.busy || MI.fullBatchStore?.estado.fase==='salvando';
+
+  function progress(p) {
+    state.message=p.phase || 'Validando '+p.sheet+' · '+MI.fmt.int(p.done)+'/'+MI.fmt.int(p.total)+' linhas';
+    state.fraction=p.fraction;
+    const label=MI.$('#full-import-progress-label'), bar=MI.$('#full-import-progress');
+    if(label)label.textContent=state.message;
+    if(bar)bar.value=state.fraction;
+  }
+
+  async function activate(batch, storage, account, ticket) {
+    if(ticket!==state.importToken || account!==storage?.chaveSessao()) return;
+    if(account && storage.podeSalvar() && !await storage.salvar(batch)) {
+      if(ticket===state.importToken) state.pending=batch;
+      return;
+    }
+    if(ticket!==state.importToken || account!==storage?.chaveSessao()) return;
+    F.activate(batch);
+    state.pending=null;
+    state.table=batch.meta.manifest.has('financeiro')?'financeiro':'pedidos';
+    state.skip=0; state.store='';
+    MI.toast(MI.fmt.int(batch.stats.customers)+' clientes e '+MI.fmt.int(batch.stats.orders)+' pedidos ativados.','ok');
+  }
+
   async function selected(file) {
-    if(!file || F.busy || F.active)return;
-    const storage=MI.fullBatchStore, conta=storage?.chaveSessao();
+    if(!file || busy()) return;
+    const storage=MI.fullBatchStore, account=storage?.chaveSessao(), ticket=++state.importToken;
     storage?.cancelar();
-    state.error=''; state.message='Lendo metadados do arquivo…'; state.fraction=0;
-    const pending=F.prepare(file,p=>{
-      state.message=p.phase || 'Validando '+p.sheet+' · '+MI.fmt.int(p.done)+'/'+MI.fmt.int(p.total)+' linhas';
-      state.fraction=p.fraction;
-      const label=MI.$('#full-import-progress-label'), bar=MI.$('#full-import-progress');
-      if(label)label.textContent=state.message;
-      if(bar)bar.value=state.fraction;
-    });
+    state.pending=null; state.error=''; state.message='Lendo metadados do arquivo…'; state.fraction=0;
     MI.app.rerender();
     try {
-      const batch=await pending;
-      state.message='Ativando as fontes validadas…'; MI.app.rerender();
-      await new Promise(resolve=>setTimeout(resolve,0));
-      if(conta && conta!==storage.chaveSessao())return;
-      F.activate(batch);
-      state.table='financeiro'; state.skip=0; state.store='';
-      MI.toast(MI.fmt.int(batch.stats.customers)+' clientes e '+MI.fmt.int(batch.stats.orders)+' pedidos ativados.','ok');
-      if(conta) void storage.salvar(batch);
+      const batch=await F.prepare(file,p=>{
+        if(ticket!==state.importToken || account!==storage?.chaveSessao()) throw Error('A sessão mudou durante a leitura.');
+        progress(p);
+      });
+      state.message='Conferindo as fontes validadas…'; MI.app.rerender();
+      await activate(batch,storage,account,ticket);
     } catch(error) {
-      state.error=error.message;
-    } finally {
-      state.message=''; MI.app.rerender();
-    }
+      if(ticket===state.importToken) state.error=error.message;
+    } finally { finish(ticket); }
   }
+
+  async function retry() {
+    if(!state.pending || busy()) return;
+    const storage=MI.fullBatchStore, ticket=++state.importToken;
+    state.error='';
+    try { await activate(state.pending,storage,storage.chaveSessao(),ticket); }
+    catch(error) { if(ticket===state.importToken) state.error=error.message; }
+    finally { finish(ticket); }
+  }
+
+  function finish(ticket) {
+    if(ticket!==state.importToken)return;
+    state.message='';
+    if (!MI.app.encerrando) MI.app.rerender();
+  }
+
+  F.limparImportacao=function() {
+    state.importToken++; state.pending=null; state.error=''; state.message='';
+  };
+
   F.openFromPicker=function(file) {
     MI.views.settings.abrirAba('dados','lote');
     if(MI.app.current!=='settings') MI.app.go('settings');
-    if(F.busy || F.active) MI.app.rerender();
-    else void selected(file);
+    void selected(file);
   };
   function persistencia() {
     const status=MI.fullBatchStore?.estado;
@@ -106,6 +138,23 @@ window.MI = window.MI || {};
       }
     });
   }
+  function inputFile() {
+    const el=MI.el,U=MI.ui;
+    const file=el('input',{id:'full-import-file',type:'file',accept:'.xlsx',style:'display:none',
+      onchange:e=>selected(e.target.files[0])});
+    return [U.btn(F.active?'Importar outro lote':'Selecionar e importar Excel',{variant:'accent',icon:'upload',
+      disabled:busy(),onClick:()=>file.click()}),file];
+  }
+
+  function importStatus() {
+    const el=MI.el,U=MI.ui;
+    return [state.message ? el('div',{style:'margin-bottom:10px'},[
+      el('p',{id:'full-import-progress-label','aria-live':'polite',text:state.message}),
+      el('progress',{id:'full-import-progress',value:state.fraction,max:1,style:'width:100%'})
+    ]) : null,persistencia(),state.pending && MI.fullBatchStore?.podeSalvar() ?
+      U.btn('Tentar salvar na conta',{disabled:busy(),onClick:retry}) : null];
+  }
+
   F.render=function(root) {
     const el=MI.el,U=MI.ui;
     if(!F.canImport()) {
@@ -117,32 +166,24 @@ window.MI = window.MI || {};
     const batch=F.active;
     const storage=MI.fullBatchStore, fase=storage?.estado.fase;
     if(!batch) {
-      const file=el('input',{id:'full-import-file',type:'file',accept:'.xlsx',style:'display:none',
-        onchange:e=>selected(e.target.files[0])});
       root.appendChild(U.card({span:'c12',title:'Importar lote completo',
-        sub:'Selecione SMOOV_INTELLIGENCE_FULL_DATASET.xlsx para carregar as fontes relacionadas.',
-        body:state.message ? [
-          el('p',{id:'full-import-progress-label','aria-live':'polite',text:state.message}),
-          el('progress',{id:'full-import-progress',value:state.fraction,max:1,style:'width:100%'})
-        ] : [
-          U.note('info',storage?.podeSalvar()
-            ? 'O Excel sintético será salvo nesta conta depois de validado.'
-            : 'O lote simulado fica nesta sessão. Entre como administrador Smoov para salvar na conta.'),
-          persistencia(),
-          el('div',{style:'margin-top:14px'},[U.btn('Selecionar e importar Excel',{variant:'accent',icon:'upload',
-            disabled:F.busy,onClick:()=>file.click()}),file,
+        sub:'Selecione um Excel compatível com o manifesto Smoov.',
+        body:[U.note('info',storage?.podeSalvar()
+          ? 'A ativação ocorre depois da validação e do salvamento completo na conta.'
+          : 'O lote simulado fica nesta sessão. Entre como administrador Smoov para salvar na conta.'),
+          ...importStatus(),
+          el('div',{style:'margin-top:14px'},[...inputFile(),
             storage?.podeSalvar() && ['salvo','erro-reabrir'].includes(fase)
-              ? U.btn('Reabrir lote salvo',{variant:'ghost',onClick:()=>storage.reabrir()}) : null])
-        ]}));
+              ? U.btn('Reabrir lote salvo',{variant:'ghost',onClick:()=>storage.reabrir()}) : null])]}));
       return;
     }
     const s=batch.stats;
     root.appendChild(U.card({span:'c12',title:'SMOOV Nacional · lote simulado ativo',
       sub:batch.file.name+' · '+batch.meta.info.get('inicio')+' a '+batch.meta.info.get('fim'),
-      tools:[U.btn(fase==='salvo'?'Desativar nesta sessão':'Desativar lote e restaurar fontes',{
-        disabled:fase==='salvando',onClick:function(){F.remove();MI.app.rerender();}})],
-      body:[persistencia(),fase==='erro-salvar' && storage?.podeSalvar()
-        ? U.btn('Tentar salvar na conta',{onClick:()=>storage.salvar(batch)}) : null,
+      tools:[...inputFile(),U.btn(fase==='salvo'?'Desativar nesta sessão':'Desativar lote e restaurar fontes',{
+        disabled:busy(),onClick:function(){F.remove();MI.app.rerender();}})],
+      body:[...importStatus(),batch.meta.native ? U.note('info',
+        'Valores calibrados no PostgreSQL. Receita bruta, descontos, CMV, estoque e registros operacionais estão indisponíveis nesta versão.') : null,
         U.statline([info('Clientes',MI.fmt.int(s.customers)),info('Municípios',MI.fmt.int(s.cities)),
         info('Lojas',MI.fmt.int(s.stores)),info('Pedidos',MI.fmt.int(s.orders)),info('Itens vendidos',MI.fmt.int(s.units)),
         info('Receita líquida',MI.fmt.money(s.netCents/100))]),
@@ -152,8 +193,9 @@ window.MI = window.MI || {};
         U.btn('Abrir Segmentação',{onClick:()=>MI.app.go('segmentation')}),
         U.btn('Abrir Oportunidades',{onClick:()=>MI.app.go('opportunities')})
       ])]}));
+    if (!batch.meta.manifest.has(state.table)) { state.table='pedidos'; state.skip=0; state.store=''; }
     const view=el('div',{},[el('p',{text:'Carregando tabela…'})]);
-    const chooser=el('select',{class:'input','aria-label':'Tabela do lote'},Object.entries(LABEL).map(([k,label])=>
+    const chooser=el('select',{class:'input','aria-label':'Tabela do lote'},Object.entries(LABEL).filter(([k])=>batch.meta.manifest.has(k)).map(([k,label])=>
       el('option',{value:k,selected:k===state.table},label)));
     chooser.addEventListener('change',()=>{state.table=chooser.value;state.skip=0;state.store='';MI.app.rerender();});
     const stores=el('select',{class:'input','aria-label':'Loja da tabela'},[
@@ -169,6 +211,8 @@ window.MI = window.MI || {};
     if(!F.active || !F.canImport())return null;
     const st=MI.store,U=MI.ui,el=MI.el;
     if(!st.filters._cidade || Array.from(st.filters._cidade.values).length!==1)return null;
+    if (F.active.meta.native) return U.card({span:'c12',title:'Distritos, bairros e área de influência',
+      body:U.unavailable('O lote informa domicílio no município. A contagem por distrito ou raio requer coordenadas residenciais utilizáveis.')});
     const groups=new Map(), micros=new Map(F.active.micros.map(g=>[g.microterritory_id,g]));
     st.rows.forEach(c=>{
       const key=c.distrito+'|'+c.bairro;

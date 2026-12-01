@@ -8,8 +8,17 @@ MI.views = MI.views || {};
   'use strict';
   const el = MI.el, U = MI.ui, X = MI.txStats, T = MI.tx;
 
-  const S = { metrica: 'qtd', dimPerfil: '_faixa', loja: '', periodo: 'mes', lote: null };
+  const S = { metrica: 'qtd', dimPerfil: '_faixa', loja: '', canal: '', hora: '', periodo: 'mes', lote: null };
   const PERIODOS = {semana:'Semana',mes:'Mês',trimestre:'Trimestre',estacao:'Estação'};
+
+  function salesSelect(key,label,empty,options) {
+    const select=el('select',{class:'input','aria-label':label},[
+      el('option',{value:'',selected:!S[key]},empty),
+      ...options.map(([value,name])=>el('option',{value,selected:S[key]===value},name))
+    ]);
+    select.addEventListener('change',()=>{S[key]=select.value;MI.app.rerender();});
+    return select;
+  }
 
   MI.views.consumption = {
     title: 'Inteligência de Consumo',
@@ -23,18 +32,32 @@ MI.views = MI.views || {};
       const lote = MI.fullData?.active;
       const totalPedidosDoLote = lote?.items === T.items ? lote.stats.orders : null;
       const loteId = lote?.id || null;
-      if (S.lote !== loteId) { S.lote = loteId; S.loja = ''; S.periodo = 'mes'; }
+      if (S.lote !== loteId) {
+        Object.assign(S,{lote:loteId,loja:'',canal:'',hora:'',periodo:'mes'});
+      }
       const filtered = T.filtered();
-      const items = S.loja ? filtered.filter(i=>i._unidade===S.loja) : filtered;
+      const items = S.loja || S.canal || S.hora ? filtered.filter(i =>
+        (!S.loja || i._unidadeId===S.loja) && (!S.canal || i._canal===S.canal) &&
+        (!S.hora || i._hora===Number(S.hora))) : filtered;
       const todos = T.items;
       const l = T.link;
       if (lote && MI.fullData.canImport()) {
-        const select = el('select', {class:'input','aria-label':'Unidade das vendas'}, [
-          el('option',{value:'',selected:!S.loja},'Todas as lojas'),
-          ...lote.units.map(u=>el('option',{value:u.nome,selected:S.loja===u.nome},u.nome))
-        ]);
-        select.addEventListener('change',()=>{S.loja=select.value;MI.app.rerender();});
-        root.appendChild(U.section('Vendas por unidade','Lote nacional simulado', [select]));
+        const repeated=new Set(), seen=new Set();
+        for (const unit of lote.units) {
+          if (seen.has(unit.nome)) repeated.add(unit.nome);
+          else seen.add(unit.nome);
+        }
+        const stores=lote.units.map(unit=>[unit.id,repeated.has(unit.nome)
+          ? unit.nome+' · '+(unit.endereco || unit.municipio || unit.id) : unit.nome]);
+        const controls=[salesSelect('loja','Unidade das vendas','Todas as lojas',stores)];
+        if (lote.meta.native) {
+          const channels=Object.keys(lote.stats.byChannel).map(name=>[name,name]);
+          const hours=Array.from({length:24},(_,hour)=>[String(hour),MI.fmt.hour(hour)]);
+          controls.push(salesSelect('canal','Canal do pedido','Todos os canais',channels),
+            salesSelect('hora','Hora do pedido','Todas as horas',hours));
+        }
+        root.appendChild(U.section('Vendas por unidade',lote.meta.native
+          ? 'Loja da venda, canal comercial e hora local por pedido' : 'Lote nacional simulado',controls));
       }
 
       /* ---------- avisos de origem ---------- */
@@ -49,7 +72,8 @@ MI.views = MI.views || {};
       if (!items.length) {
         root.appendChild(el('div', { class: 'grid' }, U.card({
           span: 'c12', body: U.empty('Nenhuma transação no recorte atual',
-            T.filtroAplicavel() ? 'Os filtros de clientes não deixaram nenhuma transação. Afrouxe um filtro.' : 'Não há itens para analisar.')
+            S.loja || S.canal || S.hora ? 'Nenhum pedido combina a loja, o canal e o horário escolhidos.' :
+              T.filtroAplicavel() ? 'Os filtros de clientes não deixaram nenhuma transação. Afrouxe um filtro.' : 'Não há itens para analisar.')
         })));
         return;
       }
@@ -80,7 +104,7 @@ MI.views = MI.views || {};
         return el('div', { class: 'grid' }, [
           U.kpi({ span: 'c3', accent: true, label: 'Itens vendidos', value: MI.fmt.compact(totalQtd), icon: 'database', hint: MI.fmt.int(items.length) + ' linhas de pedido' }),
           ped ? U.kpi({ span: 'c3', label: 'Pedidos', value: MI.fmt.compact(ped.pedidos), icon: 'report', hint: MI.fmt.dec(ped.itensPorPedido, 2) + ' itens por pedido' }) : null,
-          totalValor ? U.kpi({ span: 'c3', label: 'Receita no recorte', value: 'R$ ' + MI.fmt.compact(totalValor), icon: 'spark', hint: 'Soma do valor dos itens' }) : null,
+          totalValor ? U.kpi({ span: 'c3', label: 'Receita no recorte', value: 'R$ ' + MI.fmt.compact(totalValor), icon: 'spark', hint: 'Soma dos itens · ' + MI.fmt.money(totalValor) }) : null,
           ped && ped.ticketMedio ? U.kpi({ span: 'c3', label: 'Ticket médio por pedido', value: MI.fmt.money(ped.ticketMedio), icon: 'spark', hint: 'Mediana ' + MI.fmt.money(ped.ticketMediana) + ' · P90 ' + MI.fmt.money(ped.ticketP90) }) : null,
           U.kpi({ span: 'c3', label: 'Produtos distintos vendidos', value: MI.fmt.int(X.topProdutos(items).distintos), icon: 'grid', hint: MI.fmt.pct(l.taxaProduto, 1) + ' casados com o catálogo' }),
           clientesNoRecorte ? U.kpi({ span: 'c3', label: 'Clientes com compra', value: MI.fmt.compact(clientesNoRecorte), icon: 'users', hint: MI.store.dataset ? MI.fmt.pctOf(clientesNoRecorte, MI.store.dataset.rows.length, 1) + ' da base de clientes' : '' }) : null

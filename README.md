@@ -2,9 +2,9 @@
 
 Plataforma de inteligência de dados para a parceria **10 Move × Smoov**.
 
-Após o acesso à organização Smoov, a aplicação consulta automaticamente a base sintética versionada no PostgreSQL e exibe os agregados autorizados. O fluxo da Smoov usa a base nativa desde o primeiro acesso.
+Após o acesso à organização Smoov, a plataforma reabre o lote privado disponível e alimenta os painéis pelo fluxo de Fontes de dados. A candidata de 70 mil clientes preserva a fonte relacional e pode ser homologada pelo leitor de Lote completo.
 
-[Operação, calibração e recuperação](supabase/native/README.md).
+[Contrato da candidata, cobertura e retorno](docs/RECUPERACAO-SMOOV-70000.md).
 
 ---
 

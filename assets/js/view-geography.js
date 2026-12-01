@@ -449,7 +449,9 @@ MI.views = MI.views || {};
         })));
       }
       if (ctx.distritoCartografico) host.appendChild(el('p', { class: 'geo__painel-txt',
-        text: ctx.distritoCartografico + ' é um distrito oficial. Os indicadores seguem o recorte da base ativa.' }));
+        text: MI.fullData?.active?.meta.native
+          ? ctx.distritoCartografico + ' é um distrito oficial. A base informa domicílio somente em escala municipal.'
+          : ctx.distritoCartografico + ' é um distrito oficial. Os indicadores seguem o recorte da base ativa.' }));
       if (MI.store.has('_bairro')) {
         const d = MI.privacy.guardDist(S.dist(rows, '_bairro', { limit: 14 }));
         host.appendChild(el('div', { class: 'geo__painel-sec', text: 'Bairros' }));

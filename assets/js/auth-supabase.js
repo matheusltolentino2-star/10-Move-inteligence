@@ -295,9 +295,7 @@ window.MI = window.MI || {};
           ]),
           aviso
         ]),
-        el('div', { style: 'margin-top:16px' }, U.note(null, window.MI_CONFIG?.orgSlug === 'smoov'
-          ? 'Os painéis consultam automaticamente a base sintética da Smoov após o acesso.'
-          : [
+        el('div', { style: 'margin-top:16px' }, U.note(null, [
           el('strong', { text: 'A planilha é lida no seu navegador. ' }),
           'O administrador da Smoov decide, a cada importação, se a base fica só na máquina dele ou se é ' +
           'publicada na plataforma para todos os membros da organização. Cada acesso a uma base publicada ' +

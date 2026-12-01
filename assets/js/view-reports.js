@@ -17,7 +17,8 @@ MI.views = MI.views || {};
     const m = {
       titulo: '10 Move Intelligence — Relatório de Indicadores',
       base: ds.name,
-      origem: ds.source === 'demo' ? 'Base demonstrativa sintética (não são dados reais da Smoov)' : 'Planilha importada: ' + ds.fileName,
+      origem: ds.source === 'lote-sintetico' ? 'Lote sintético · ' + ds.fileName :
+        ds.source === 'demo' ? 'Base demonstrativa sintética (não são dados reais da Smoov)' : 'Planilha importada: ' + ds.fileName,
       perspectiva: tenMove ? 'Visão 10 Move — somente indicadores aprovados' : 'Visão Smoov — área privada',
       geradoEm: new Date(),
       registros: rows.length,
@@ -43,8 +44,15 @@ MI.views = MI.views || {};
       m.kpis.push({ k: 'Idade média', v: MI.fmt.dec(s.mean, 1) + ' anos' });
     }
     if (st.has('_valor') && inc('neg.ticket')) {
-      const s = S.numStats(rows, '_valor');
-      m.kpis.push({ k: 'Ticket médio', v: MI.fmt.money(s.mean) });
+      const compras=MI.fullData?.totaisDeCompras(rows);
+      if (compras) {
+        m.kpis.push({k:'Compras no recorte',v:MI.fmt.int(compras.pedidos)},
+          {k:'Receita no recorte',v:MI.fmt.money(compras.centavos/100)},
+          {k:'Ticket médio por pedido',v:MI.fmt.money(compras.ticket)});
+      } else {
+        const s=S.numStats(rows,'_valor');
+        m.kpis.push({k:'Ticket médio',v:MI.fmt.money(s.mean)});
+      }
     }
     if (st.has('_freq') && inc('comp.frequencia')) {
       const s = S.numStats(rows, '_freq');
@@ -132,7 +140,7 @@ MI.views = MI.views || {};
 
     /* --- Limitações --- */
     m.limitacoes = [
-      ds.source === 'demo'
+      ds.source === 'demo' || ds.source === 'lote-sintetico'
         ? 'Os números deste relatório vêm de uma base sintética gerada para demonstração. Não representam dados reais da Smoov.'
         : 'Os números refletem exclusivamente o conteúdo da planilha importada, sem enriquecimento externo.',
       'Categorias e células com menos de ' + MI.privacy.k + ' registros são suprimidas para reduzir risco de reidentificação.',

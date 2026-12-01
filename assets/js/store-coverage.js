@@ -130,6 +130,32 @@ window.MI = window.MI || {};
     }, 0);
   }
 
+  // A união das interseções pode receber o mesmo vértice com arredondamentos
+  // diferentes, conforme a execução do motor JavaScript. Ao remontar um
+  // anel que falhou, aproxima apenas os vértices derivados a cerca de 1 cm.
+  function anelEstavel(anel) {
+    const pontos=[];
+    for (const coordenada of anel) {
+      const ponto=coordenada.map(valor=>Math.round(valor*1e7)/1e7);
+      const anterior=pontos[pontos.length-1];
+      if (!anterior || ponto[0]!==anterior[0] || ponto[1]!==anterior[1]) pontos.push(ponto);
+    }
+    return pontos.length>=4 ? pontos : null;
+  }
+
+  function unirSobreposicoes(clip, intersecoes) {
+    if (!intersecoes.length) return [];
+    try { return clip.union(...intersecoes); }
+    catch (erro) {
+      if (!/Unable to complete output ring/.test(erro.message)) throw erro;
+      const reparadas=intersecoes.map(multi=>multi.flatMap(([externo,...furos])=>{
+        const contorno=anelEstavel(externo);
+        return contorno ? [[contorno,...furos.map(anelEstavel).filter(Boolean)]] : [];
+      })).filter(multi=>multi.length);
+      return reparadas.length ? clip.union(...reparadas) : [];
+    }
+  }
+
   function rede(unidades, raioM) {
     const registros = unidades.map(unidade => ({ unidade, ponto: coordenadas(unidade) }));
     const comCoordenada = registros.filter(registro => registro.ponto).length;
@@ -175,7 +201,7 @@ window.MI = window.MI || {};
           });
         }
       }
-      const sobreposta = intersecoes.length ? clip.union(...intersecoes) : [];
+      const sobreposta = unirSobreposicoes(clip, intersecoes);
       analise.cobertura = feature(uniao);
       analise.sobreposicao = feature(sobreposta);
       analise.areaTotal = areaMulti(uniao);

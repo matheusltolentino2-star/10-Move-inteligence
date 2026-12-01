@@ -291,7 +291,9 @@ window.MI = window.MI || {};
       if (M.ctx) W.aplicar(M.ctx);
     });
     busca.addEventListener('input', function () { buscar(); });
-    busca.addEventListener('blur', function () { setTimeout(function () { sugestoes.hidden = true; }, 160); });
+    busca.addEventListener('blur', function () {
+      setTimeout(function () { if (document.activeElement !== busca) sugestoes.hidden = true; }, 160);
+    });
     return raiz;
   }
 

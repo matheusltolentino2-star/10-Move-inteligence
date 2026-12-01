@@ -83,7 +83,8 @@ window.MI = window.MI || {};
      O formato mantém a interface usada pelo motor de transações, com um
      único índice por item e sem copiar os atributos de cliente em cada linha. */
   function compactItems(order, product, quantity, unitPrice, amount, facts) {
-    const {clients, stores, days, hours, channels, ids, dates, customerIds, shopList, productList}=facts;
+    const {clients, stores, days, hours, channels, ids, dates, customerIds, shopList, productList,
+      channelList=CHANNELS, minutes}=facts;
     const linkedProducts=productList.map(()=>Object.create(null));
     const linkedCustomers=customerIds.map(()=>Object.create(null));
     const productAt=i=>productList[product[i]];
@@ -103,10 +104,11 @@ window.MI = window.MI || {};
       get _mes() { return dateAt(this.index).month; }
       get _dow() { return dateAt(this.index).dow; }
       get _hora() { return hours[order[this.index]]; }
+      get _minutoDoDia() { return minutes?.[order[this.index]] ?? null; }
       get _qtd() { return quantity[this.index]; }
       get _valorUnit() { return unitPrice[this.index]/100; }
       get _valor() { return amount[this.index]/100; }
-      get _canal() { return CHANNELS[channels[order[this.index]]]; }
+      get _canal() { return channelList[channels[order[this.index]]]; }
       get _unidade() { return shopList[stores[order[this.index]]].name; }
       get _unidadeId() { return shopList[stores[order[this.index]]].store_id; }
     }
@@ -124,7 +126,7 @@ window.MI = window.MI || {};
   }
 
   async function manifest(book) {
-    assert(book.names.includes('metadados'), 'Selecione a planilha SMOOV_INTELLIGENCE_FULL_DATASET.xlsx.');
+    assert(book.names.includes('metadados'), 'Selecione um Excel de lote completo da Smoov.');
     const info = new Map(), manifest = new Map(), declared = new Set(['metadados']);
     let n = 0, total = 0;
     for await (const row of book.rows('metadados')) {
@@ -137,7 +139,8 @@ window.MI = window.MI || {};
         unique(info,key,value);
         continue;
       }
-      assert(type === 'tabela' && Object.hasOwn(TABLES,key) && !declared.has(sheet) && book.names.includes(sheet)
+      assert(type === 'tabela' && (Object.hasOwn(TABLES,key) || Object.hasOwn(MI.fullNativeProfile.tables,key)) &&
+        !declared.has(sheet) && book.names.includes(sheet)
         && (sheet === key || new RegExp('^'+key+'_\\d{2}$').test(sheet)) &&
         Number.isInteger(rows) && rows >= 0 && rows <= 1_048_575 && Number.isInteger(width) && width > 0 && width <= 128,
         'Aba, entidade ou contagem inválida no manifesto: ' + sheet);
@@ -146,15 +149,19 @@ window.MI = window.MI || {};
       declared.add(sheet);
       total += rows;
     }
-    assert(info.get('formato') === 'smoov-full-v1' && info.get('natureza') === 'SIMULADO' &&
-      /^SMOOV-SIM-\d+-(full|qa)$/.test(info.get('lote')), 'O arquivo não é um lote sintético compatível.');
-    assert(declared.size === book.names.length && manifest.size === Object.keys(TABLES).length, 'Há abas ausentes ou não declaradas.');
+    const native = info.get('formato') === MI.fullNativeProfile.format;
+    const legacy = info.get('formato') === 'smoov-full-v1' && /^SMOOV-SIM-\d+-(full|qa)$/.test(info.get('lote'));
+    assert(info.get('natureza') === 'SIMULADO' && (native || legacy), 'O arquivo não é um lote sintético compatível.');
+    const tables = native ? MI.fullNativeProfile.tables : TABLES;
+    const keys = Object.keys(tables);
+    assert(declared.size === book.names.length && manifest.size === keys.length && keys.every(key=>manifest.has(key)),
+      'Há abas ausentes ou não declaradas.');
     for (const [key, specs] of manifest) {
       assert(specs.length === 1 ? specs[0].sheet === key :
         specs.every((spec,i) => spec.sheet === key + '_' + String(i+1).padStart(2,'0')), 'Partições fora de ordem: ' + key);
     }
     assert(total < 4_000_000, 'O lote excede 4 milhões de linhas.');
-    return {manifest,info,total,names:book.names};
+    return {manifest,info,total,names:book.names,native,tables};
   }
 
   function reader(book, metadata, notify) {
@@ -172,7 +179,7 @@ window.MI = window.MI || {};
               const known = new Set(keys);
               assert(keys.length === width && known.size === width &&
                 keys.every(k => typeof k === 'string' && /^[a-z][a-z0-9_]*$/.test(k)) &&
-                TABLES[name].split(' ').every(k => known.has(k)), 'Cabeçalho ausente ou incompatível.');
+                metadata.tables[name].split(' ').every(k => known.has(k)), 'Cabeçalho ausente ou incompatível.');
               if (headers[name]) assert(headers[name].join('|') === keys.join('|'), 'Cabeçalhos diferentes entre partições.');
               else headers[name] = keys;
               handle = setup(Object.fromEntries(keys.map((k,i)=>[k,i])), keys);
@@ -534,14 +541,27 @@ window.MI = window.MI || {};
     const auth = MI.auth;
     return MI.store.perspective==='smoov' && (!auth?.perfilTravado() || auth.role==='smoov_admin');
   };
-  const lotesPadrao = new WeakSet();
+  const preparados = new WeakSet(), lotesPadrao = new WeakSet();
+  F.preparado = batch => preparados.has(batch);
   const podeAbrirPadrao = () => !!(MI.auth?.autenticado() && MI.auth.org?.id);
+  function customerRoles(customers,roles) {
+    customers.roles=roles;
+    const byField=Object.fromEntries(Object.entries(roles).map(([role,field])=>[field,role]));
+    customers.columns.forEach(c=>{ c.role=byField[c.key] || null; });
+  }
   async function preparar(file, onProgress) {
-    assert(!F.active && !F.busy,'Desative o lote atual antes de carregar outro.');
+    assert(!F.busy,'Aguarde a leitura do lote atual.');
     F.busy=true;
     try {
       const book=await MI.fullWorkbook.open(file), meta=await manifest(book);
-      const r=reader(book,meta,onProgress || (()=>{})), period=calendar(meta);
+      const progress=onProgress || (()=>{}), r=reader(book,meta,progress);
+      if (meta.native) {
+        const batch=await MI.fullNativeProfile.prepare({r,meta,file,book,assert,dayNumber,compactItems,
+          customerRoles,source:SOURCE,onProgress:progress});
+        preparados.add(batch);
+        return batch;
+      }
+      const period=calendar(meta);
       const full=meta.info.get('perfil')==='full';
       assert(full || meta.info.get('perfil')==='qa','Perfil de lote desconhecido.');
       if(full) assert(r.size('pedidos')>=725000 && r.size('pedidos')<=750000,'Quantidade de pedidos fora do contrato.');
@@ -558,13 +578,11 @@ window.MI = window.MI || {};
       const customers=MI.importer.buildDataset({headers:r.headers.clientes,rows:m.cust.slice(1),headerRow:1},
         {name:'SMOOV Nacional · lote simulado',fileName:file.name,sheetName:'clientes'});
       customers.source=SOURCE;
-      Object.assign(customers.roles,{
+      customerRoles(customers,{...customers.roles,
         id:'cliente_id',idade:'idade',nascimento:'nascimento',genero:'genero',uf:'uf',cidade:'cidade',bairro:'bairro',
         dataCadastro:'data_cadastro',dataEvento:'data_ultima_compra',recencia:'recencia_dias',frequencia:'compras',
         valor:'ticket',receita:'receita',hora:'hora',diaSemana:'dia_semana',plano:'plano',canal:'canal',status:'status'
       });
-      const rolesByField=Object.fromEntries(Object.entries(customers.roles).map(([role,field])=>[field,role]));
-      customers.columns.forEach(c=>{c.role=rolesByField[c.key] || null;});
       const catalog=MI.catalog.construirDeLinhas(m.rawCatalog,MI.catalog.inferirMapeamento(r.headers.catalogo),file.name);
       assert(catalog.length===m.products.size && customers.roles.id==='cliente_id' && customers.roles.uf==='uf' &&
         customers.roles.cidade==='cidade' && customers.roles.bairro==='bairro','O mapeamento nativo de clientes ou produtos divergiu.');
@@ -579,11 +597,13 @@ window.MI = window.MI || {};
         service_capacity_orders_hour:s.service_capacity_orders_hour,
         inaugurada_em:s.opening_date,is_synthetic:true
       }));
-      return {id:meta.info.get('lote'),file,book,meta,customers,catalog,items:p.items(),units,docs:p.docs,
+      const batch={id:meta.info.get('lote'),profile:full?'full':'qa',file,book,meta,customers,catalog,items:p.items(),units,docs:p.docs,
         geo:Array.from(m.geo.values()),micros:Array.from(m.micros.values()),
         counts:{metadados:book.names.length-1+6,...r.counts},stats:{...p.totals,
           customers:customers.rows.length,products:catalog.length,stores:units.length,cities:m.cities.size,
           ufs:Object.fromEntries(m.ufs),territories:m.geo.size,microterritories:m.micros.size}};
+      preparados.add(batch);
+      return batch;
     } finally {
       F.busy=false;
     }
@@ -595,8 +615,10 @@ window.MI = window.MI || {};
   F.prepararPadrao = async function (file, onProgress) {
     assert(podeAbrirPadrao(), 'Entre na conta da Smoov para abrir a base padrão.');
     const batch = await preparar(file, onProgress);
-    assert(batch.stats.customers===50634 && batch.stats.orders===738426 && batch.stats.stores===43,
-      'A base padrão diverge do lote nacional homologado.');
+    if (!batch.meta.native) {
+      assert(batch.stats.customers===50634 && batch.stats.orders===738426 && batch.stats.stores===43,
+        'A base padrão diverge do lote nacional homologado.');
+    }
     lotesPadrao.add(batch);
     return batch;
   };
@@ -605,14 +627,29 @@ window.MI = window.MI || {};
   const TX_STATE=['items','source','fileName','headers','columns','mapping','link','ultimaAbsorcao','_cacheRows','_cacheFiltered'];
   function fields(o, keys) { return Object.fromEntries(keys.map(k=>[k,o[k]])); }
 
-  F.activate = function (batch) {
-    assert((F.canImport() || (lotesPadrao.has(batch) && podeAbrirPadrao())) && !F.active,
-      'A sessão mudou ou já existe um lote ativo.');
-    const s=MI.store, c=MI.catalog, t=MI.tx, u=MI.unidades;
-    batch.previous={
-      store:fields(s,['dataset','rows','filters']), catalog:fields(c,CATALOG_STATE),
-      tx:fields(t,TX_STATE), units:fields(u,['items','fonte','erro','carregado'])
+  function capture() {
+    return {
+      store:fields(MI.store,['dataset','rows','filters']), catalog:fields(MI.catalog,CATALOG_STATE),
+      tx:fields(MI.tx,TX_STATE), units:fields(MI.unidades,['items','fonte','erro','carregado'])
     };
+  }
+  function restore(previous) {
+    Object.assign(MI.catalog,previous.catalog);
+    MI.catalog.reindex();
+    Object.assign(MI.unidades,previous.units);
+    Object.assign(MI.store,previous.store);
+    Object.assign(MI.tx,previous.tx);
+    MI.store.emit('dataset',MI.store.dataset);
+    MI.tx.emit();
+    MI.catalog.emit();
+  }
+  F.activate = function (batch) {
+    assert(preparados.has(batch) && (F.canImport() || lotesPadrao.has(batch) && podeAbrirPadrao()),
+      'A sessão mudou ou o lote ainda não foi validado.');
+    if (batch === F.active) return;
+    const s=MI.store, c=MI.catalog, t=MI.tx, u=MI.unidades;
+    const previousBatch=F.active, previousState=capture();
+    batch.previous=previousBatch?.previous || previousState;
     F.active=batch;
     try {
       Object.assign(u,{items:batch.units,fonte:SOURCE,erro:null,carregado:true});
@@ -626,7 +663,8 @@ window.MI = window.MI || {};
         t.link.taxaHora===1 && t.link.taxaData===1 && t.link.taxaValor===1,'O motor nativo não vinculou o lote inteiro.');
       c.emit();
     } catch (error) {
-      F.remove();
+      F.active=previousBatch;
+      restore(previousState);
       throw error;
     }
   };
@@ -635,14 +673,14 @@ window.MI = window.MI || {};
     if(!F.active)return;
     const previous=F.active.previous;
     F.active=null;
-    Object.assign(MI.catalog,previous.catalog);
-    MI.catalog.reindex();
-    Object.assign(MI.unidades,previous.units);
-    Object.assign(MI.store,previous.store);
-    Object.assign(MI.tx,previous.tx);
-    MI.store.emit('dataset',MI.store.dataset);
-    MI.tx.emit();
-    MI.catalog.emit();
+    restore(previous);
+  };
+
+  F.totaisDeCompras = function (rows) {
+    if (!F.active?.meta.native || MI.store.dataset!==F.active.customers) return null;
+    let pedidos=0, centavos=0;
+    for (const row of rows) { pedidos+=row.compras; centavos+=Math.round(row.receita*100); }
+    return {pedidos,centavos,ticket:pedidos ? centavos/pedidos/100 : null};
   };
 
   F.page = async function (name, skip, limit=25, filter) {

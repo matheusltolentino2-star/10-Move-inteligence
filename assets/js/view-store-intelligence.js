@@ -64,7 +64,7 @@ window.MI = window.MI || {};
     const storeRadius = coverage().raio(unit, null), coordinates = coverage().coordenadas(unit);
     const origin = MI.unidades.procedencia(unit);
     const provenance = origin === 'simulada' ? 'Unidade simulada' :
-      origin === 'real' ? 'Unidade real' : 'Unidade de procedência indefinida';
+      unit.fonte_cadastro ? 'Unidade verificada' : origin === 'real' ? 'Unidade real' : 'Unidade de procedência indefinida';
     const eligible = coordinates && coverage().elegivel(unit);
     const resident = eligible ? data().residentes(ctx, unit, layers().raio()) : null;
     const isolated = layers().isolamento() === unit;
@@ -73,7 +73,8 @@ window.MI = window.MI || {};
     stats(host, [
       ['Propriedade', MI.unidades.rotuloFormato(unit.formato)],
       ['Posição', MI.unidades.rotuloPrecisao(unit.precisao)],
-      unit.formato_comercial ? ['Formato', unit.formato_comercial] : null,
+      unit.formato_comercial ? ['Formato publicado', unit.formato_comercial] : null,
+      unit.formato_analitico && !unit.formato_comercial ? ['Formato analítico estimado',unit.formato_analitico] : null,
       unit.operational_status || unit.status_operacional ? ['Status', unit.operational_status || unit.status_operacional] : null,
       unit.municipio ? ['Município', [unit.municipio, unit.uf].filter(Boolean).join(' · ')] : null,
       unit.bairro ? ['Bairro', unit.bairro] : null,
@@ -90,6 +91,7 @@ window.MI = window.MI || {};
         resident && (resident.comparaveis == null || data().visivel(resident.comparaveis - resident.total))
           ? count(resident.total) : resident ? 'Suprimido' : 'Indisponível'] : null
     ]);
+    if (unit.fonte_cadastro) host.appendChild(el('a',{href:unit.fonte_cadastro,target:'_blank',rel:'noopener noreferrer'},'Fonte do cadastro'));
     if (unit.endereco || unit.cep) host.appendChild(copy([unit.endereco, unit.cep && 'CEP ' + unit.cep].filter(Boolean).join(' · ')));
     if (!coordinates) host.appendChild(copy('Coordenadas da loja pendentes. A posição exata pode ser informada no cadastro de unidades.'));
     if (unit.delivery_available === false) host.appendChild(copy('Delivery indisponível no cadastro da unidade.'));
@@ -102,7 +104,9 @@ window.MI = window.MI || {};
         layers().raioEm(value);
         MI.geoMap.atualizarLojas();
       }));
-      host.appendChild(copy('Residentes no raio são estimados pela localização no recorte. Compradores são identificados pelas vendas da unidade.'));
+      host.appendChild(copy(MI.fullData?.active?.meta.native
+        ? 'Raio geográfico do cenário. Coordenadas residenciais, operação de delivery e destinos de entrega estão indisponíveis.'
+        : 'Residentes no raio são estimados pela localização no recorte. Compradores são identificados pelas vendas da unidade.'));
     }
     host.appendChild(heading('Compras na unidade · recorte ativo'));
     sales(host, data().vendas({ unit }));
@@ -194,6 +198,7 @@ window.MI = window.MI || {};
       'Denominador territorial: ' + area(an.areaTerritorio) + ' da malha de ' + ctx.tituloPainel + '. Os raios de lojas vizinhas entram no cálculo.' :
       'Área geográfica da união dos raios das unidades elegíveis no cadastro ativo.'));
     host.appendChild(copy('Alcance logístico estimado em linha reta. Os indicadores de clientes usam a base cadastrada no recorte.'));
+    if (MI.fullData?.active?.meta.native) host.appendChild(copy('Os raios medem sobreposição geográfica. O efeito comercial exige dados próprios.'));
     if (an.semCoordenadaElegiveis) host.appendChild(copy('A estimativa considera os raios conhecidos. Há unidades elegíveis com coordenadas pendentes.'));
     if (ctx.nivel === 'municipio') {
       host.appendChild(raioInput('Simular raio uniforme (km)', layers().raio(), value => {

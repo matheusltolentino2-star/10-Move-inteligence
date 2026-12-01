@@ -71,21 +71,29 @@ MI.views = MI.views || {};
         }));
       }
 
-      if (st.has('_valor')) {
-        const s = S.numStats(rows, '_valor');
-        kpis.push(U.kpi({
-          label: 'Ticket médio', icon: 'spark', span: 'c3',
-          value: MI.fmt.money(s.mean),
-          hint: 'Mediana ' + MI.fmt.money(s.median) + ' · P90 ' + MI.fmt.money(s.p90)
-        }));
-      }
-      if (st.has('_receita')) {
-        const s = S.numStats(rows, '_receita');
-        kpis.push(U.kpi({
-          label: 'Receita acumulada no recorte', icon: 'spark', span: 'c3',
-          value: 'R$ ' + MI.fmt.compact(s.sum),
-          hint: 'Média por registro ' + MI.fmt.money(s.mean)
-        }));
+      const compras=MI.fullData?.totaisDeCompras(rows);
+      if (compras && MI.privacy.canSee('neg.ticket')) {
+        kpis.push(U.kpi({label:'Ticket médio por pedido',icon:'spark',span:'c3',value:MI.fmt.money(compras.ticket),
+          hint:MI.fmt.int(compras.pedidos)+' compras no recorte'}));
+        kpis.push(U.kpi({label:'Receita acumulada no recorte',icon:'spark',span:'c3',
+          value:MI.fmt.money(compras.centavos/100),hint:'Soma dos pedidos dos clientes filtrados'}));
+      } else if (!compras) {
+        if (st.has('_valor')) {
+          const s = S.numStats(rows, '_valor');
+          kpis.push(U.kpi({
+            label: 'Ticket médio', icon: 'spark', span: 'c3',
+            value: MI.fmt.money(s.mean),
+            hint: 'Mediana ' + MI.fmt.money(s.median) + ' · P90 ' + MI.fmt.money(s.p90)
+          }));
+        }
+        if (st.has('_receita')) {
+          const s = S.numStats(rows, '_receita');
+          kpis.push(U.kpi({
+            label: 'Receita acumulada no recorte', icon: 'spark', span: 'c3',
+            value: 'R$ ' + MI.fmt.compact(s.sum),
+            hint: 'Média por registro ' + MI.fmt.money(s.mean)
+          }));
+        }
       }
       if (st.has('_freq')) {
         const s = S.numStats(rows, '_freq');
