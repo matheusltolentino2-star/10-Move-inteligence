@@ -44,6 +44,12 @@ node supabase/native/seed.mjs activate smoov-2026.11-v1 | psql "service=smoov_ad
 
 No ambiente hospedado a mesma carga pode ser executada pelo acesso administrativo do Supabase. Nunca use uma chave administrativa no navegador. O código do gerador e os parâmetros ficam no Git. A base vive no banco, com as credenciais sob controle da infraestrutura.
 
+## Agregados e desempenho
+
+Os resultados do recorte nacional para os painéis do administrador Smoov e dois recortes usuais de São Paulo ficam materializados por versão. Use refresh-cache.sql depois da promoção para calcular os mesmos agregados no banco. Consultas diferentes usam os índices e as funções de agregação. O tempo limite maior é restrito à função de painel. As permissões da equipe 10 Move são avaliadas a cada consulta.
+
+A base nativa mantém os módulos de navegação, o cadastro, o mapa para coordenadas confirmadas, os filtros e a exportação agregada. Análises avançadas do fluxo anterior que exigiam dados por cliente no navegador, como RFM, afinidade de cestas e cenários territoriais avançados, permanecem no código legado para migração metodológica posterior.
+
 ## Recuperação e backup
 
 O arquivo nacional legado e o registro publicado de 50.634 linhas foram preservados nas fontes anteriores. A versão da aplicação que lia a planilha permanece no histórico da Vercel e do Git. Para recuperação de uma versão relacional anterior, promova novamente sua versão validada por meio de activate. A promoção atualiza um único ponteiro e registra a mudança no banco.
