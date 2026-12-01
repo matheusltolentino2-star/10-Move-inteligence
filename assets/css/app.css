@@ -562,6 +562,7 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .geo__sw.is-sup { background: var(--geo-sup); outline: 1px dashed var(--muted); outline-offset: -1px; }
 .geo__sw.is-propria { background: var(--c5); border-radius: 99px; }
 .geo__sw.is-franquia { background: var(--c6); border-radius: 99px; }
+.geo__sw.is-verificada { background: var(--muted); border-radius: 99px; }
 .geo__sw.is-aprox { background: transparent; border: 2px dashed var(--muted); border-radius: 99px; }
 
 .geo__painel {

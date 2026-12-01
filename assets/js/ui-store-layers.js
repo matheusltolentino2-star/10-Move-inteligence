@@ -141,7 +141,7 @@ window.MI = window.MI || {};
         continue;
       }
       const pin = marker(group.point, { style: 'is-store' + (selected ? ' is-selected' : ''),
-        color: storeColor(unit), value: unit.formato === 'franquia' ? 'F' : unit.formato === 'propria' ? 'P' : 'S',
+        color: storeColor(unit), value: unit.formato === 'franquia' ? 'F' : unit.formato === 'propria' ? 'P' : unit.fonte_cadastro ? 'U' : 'S',
         title: unit.nome, zIndexOffset: selected ? 1000 : 0, click: () => ctx.aoSelecionarUnidade(unit) });
       const px = group.pixel;
       const labelWidth = Math.min(170, 18 + unit.nome.length * 6);
@@ -153,7 +153,7 @@ window.MI = window.MI || {};
         !labels.some(label => Math.abs(label.y - px.y) < 27 && Math.abs(label.x - px.x) < (label.width + labelWidth) / 2);
       if (fits) labels.push({ x: px.x, y: px.y, width: labelWidth });
       pin.bindTooltip(tooltip(unit.nome, fits ? null : MI.unidades.rotuloFormato(unit.formato) +
-        (MI.unidades.procedencia(unit) === 'simulada' ? ' · Simulada' : '')),
+        (MI.unidades.procedencia(unit) === 'simulada' ? ' · Simulada' : unit.fonte_cadastro ? ' · Verificada' : '')),
         { direction: 'top', offset: [0, -12], permanent: fits, className: fits ? 'geo-store-label' : 'geo-dica' });
       pin.addTo(state.unidades);
     }
@@ -272,15 +272,17 @@ window.MI = window.MI || {};
 
   S.chaves = function (ctx) {
     const keys = [];
+    const loteNativo=MI.fullData?.active?.meta.native;
     if (pref.unidades && ctx.unidades.some(u => coverage().coordenadas(u))) {
-      keys.push(['is-propria', 'loja própria'], ['is-franquia', 'franquia']);
+      if (loteNativo) keys.push(['is-verificada','unidade verificada']);
+      else keys.push(['is-propria', 'loja própria'], ['is-franquia', 'franquia']);
     }
     if (pref.unidades && !municipal(ctx) && ctx.unidades.some(u =>
       u.precisao === 'municipio' && S.territorioVerificado(u))) {
       keys.push(['is-aprox', 'posição aproximada']);
     }
     if (S.coberturaAtiva() && ctx.analiseCobertura.comCoordenada) keys.push(['is-cobertura',
-      isolated ? 'raio da unidade selecionada' : 'raio operacional']);
+      isolated ? 'raio da unidade selecionada' : loteNativo ? 'alcance radial' : 'raio operacional']);
     if (pref.sobreposicao && !isolated) keys.push(['is-sobreposta', 'sobreposição']);
     if (municipal(ctx) && pref.descoberta && !isolated) keys.push(['is-descoberta', 'sem cobertura estimada']);
     return keys;
